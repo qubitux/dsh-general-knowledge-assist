@@ -1,4 +1,4 @@
-# `dsh-plugin-learning-coach`
+# `dsh-general-knowledge-assist`
 
 DeepSeek Harness (DSH) 插件与配套 Skill，面向“从零系统学习一个陌生领域”场景。
 

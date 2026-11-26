@@ -1,5 +1,5 @@
 {
-  "name": "dsh-plugin-learning-coach",
+  "name": "dsh-general-knowledge-assist",
   "version": "0.1.0",
   "description": "DeepSeek Harness (DSH) plugin and learning-coach skill for structured mastery of unfamiliar domains.",
   "type": "module",

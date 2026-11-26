@@ -5,7 +5,7 @@
 # and optional custom teaching protocol override.
 - insert:
     - id: learning-coach
-      name: dsh-plugin-learning-coach
+      name: dsh-general-knowledge-assist
       config:
         # Workspace-relative root directory for all course artifacts (no absolute paths or '..').
         notesDir: edu-notes
