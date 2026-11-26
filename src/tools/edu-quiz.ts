@@ -49,6 +49,15 @@ function extractChoicePrefix(text: string): string | null {
 }
 
 /**
+ * Remove a leading option designator (e.g. `"B. "` or `"B) "`) from an option or answer text.
+ * @param text - Option label or learner answer.
+ * @returns Text without its leading choice designator.
+ */
+function stripChoicePrefix(text: string): string {
+  return text.trim().replace(/^[A-Za-z]\s*[.)、:：]\s*/, '')
+}
+
+/**
  * Extract salient keywords / tokens from an open-ended reference answer for server-side grading.
  * Supports both whitespace-delimited languages and CJK character n-grams.
  * @param reference - Committed `correctAnswer` text.
@@ -85,23 +94,48 @@ export function gradeSingleQuestion(question: QuizQuestion, learnerAnswer: strin
   }
 
   if (question.type === 'choice') {
+    /** Declared option list, if any. */
+    const options = question.options ?? []
     /** Leading option letter of learner's answer, if any. */
     const learnerPrefix = extractChoicePrefix(learnerAnswer)
     /** Leading option letter of committed answer key, if any. */
     const correctPrefix = extractChoicePrefix(question.correctAnswer)
+
+    // 1. Both sides name the same option letter.
     if (learnerPrefix && correctPrefix && learnerPrefix === correctPrefix) {
       return true
     }
 
-    // Allow matching when correctAnswer is a bare letter ("B") and learner selected full option text ("B. ...").
-    if (question.options && correctPrefix) {
-      /** Matching option string from the declared options list. */
-      const matchedOption = question.options.find(opt => extractChoicePrefix(opt) === correctPrefix)
-      if (matchedOption && normalizeAnswerText(matchedOption) === normLearner) {
-        return true
+    // 2. Resolve the committed option's full text: by declared letter prefix first, then by
+    //    positional mapping (A→options[0]) when the key is a bare letter paired with unprefixed
+    //    options, and finally treating the key itself as the option text.
+    /** Full text of the option the committed answer key designates. */
+    let committedOptionText: string | undefined
+    if (correctPrefix) {
+      committedOptionText = options.find(opt => extractChoicePrefix(opt) === correctPrefix)
+      if (!committedOptionText && correctPrefix.length === 1) {
+        /** Zero-based index implied by a bare option letter (`A`→0, `B`→1, …). */
+        const impliedIndex = correctPrefix.charCodeAt(0) - 'A'.charCodeAt(0)
+        if (impliedIndex >= 0 && impliedIndex < options.length) {
+          committedOptionText = options[impliedIndex]
+        }
       }
+    } else {
+      committedOptionText = question.correctAnswer
     }
-    return false
+    if (!committedOptionText) {
+      return false
+    }
+
+    // 3. Learner answered with the option text itself, verbatim or under a differing letter prefix.
+    if (normalizeAnswerText(committedOptionText) === normLearner) {
+      return true
+    }
+    /** Committed option text without its leading option letter. */
+    const strippedCommitted = normalizeAnswerText(stripChoicePrefix(committedOptionText))
+    /** Learner answer without its leading option letter. */
+    const strippedLearner = normalizeAnswerText(stripChoicePrefix(learnerAnswer))
+    return strippedCommitted.length > 0 && strippedCommitted === strippedLearner
   }
 
   // Open-ended deterministic rubric: check substring containment or >= 60% key-token coverage.
@@ -421,6 +455,13 @@ export function createEduQuizTool(
             learnerAnswers = null
           }
         }
+      }
+
+      // A UI round-trip that yields no usable text is indistinguishable from an unavailable
+      // channel: degrade to awaiting_answers instead of grading blanks as wrong answers and
+      // persisting a bogus 0-score attempt.
+      if (learnerAnswers && ![...learnerAnswers.values()].some(text => text.trim().length > 0)) {
+        learnerAnswers = null
       }
 
       // Headless / subagent fallback: return questions (without answer keys) so model can ask in chat.
