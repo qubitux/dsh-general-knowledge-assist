@@ -1,0 +1,19 @@
+# DeepSeek Harness (DSH) bundle patch for dsh-plugin-learning-coach.
+# Referenced by package.json -> dsh.bundle.patch.
+# Inserts the learning-coach host plugin into the Cordis composition tree and
+# exposes configurable defaults for notes storage, quiz caps, pass threshold,
+# and optional custom teaching protocol override.
+- insert:
+    - id: learning-coach
+      name: dsh-plugin-learning-coach
+      config:
+        # Workspace-relative root directory for all course artifacts (no absolute paths or '..').
+        notesDir: edu-notes
+        # Maximum number of quiz questions permitted per edu_quiz invocation.
+        maxQuizQuestions: 6
+        # Minimum passing ratio in (0, 1] required before syllabus.md marks a module [x].
+        passRatio: 0.8
+        # Optional: replace the built-in skills/learning-coach/SKILL.md instruction body wholesale.
+        # teachingProtocolOverride: |
+        #   # Custom Learning Protocol
+        #   ...
