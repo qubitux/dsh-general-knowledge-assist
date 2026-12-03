@@ -13,6 +13,16 @@
         maxQuizQuestions: 6
         # Minimum passing ratio in (0, 1] required before syllabus.md marks a module [x].
         passRatio: 0.8
+        # Local bind address for the auto-installed Excalidraw canvas server.
+        excalidrawHost: 127.0.0.1
+        # Preferred local TCP port for the Excalidraw canvas server (0 allocates any free port).
+        excalidrawPort: 3092
+        # Automatically launch the local Excalidraw canvas service when the web host starts.
+        excalidrawAutoStart: true
+        # Automatically register the bundled Excalidraw MCP stdio server into DSH.
+        excalidrawMcpEnabled: true
+        # Subdirectory under notesDir where workspace `.excalidraw` scene files are persisted.
+        diagramsDir: diagrams
         # Optional: replace the built-in skills/learning-coach/SKILL.md instruction body wholesale.
         # teachingProtocolOverride: |
         #   # Custom Learning Protocol

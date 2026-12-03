@@ -25,20 +25,20 @@ const SAFE_MODULE_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/
  */
 export function assertSafeRelativePath(input: string, label: string): void {
   if (typeof input !== 'string' || input.trim().length === 0) {
-    throw new PathBoundaryError(`${label} 不能为空路径。`)
+    throw new PathBoundaryError(`${label} must not be empty.`)
   }
   if (input.includes('\0')) {
-    throw new PathBoundaryError(`${label} 包含非法 NUL 字节，已拒绝写入。`)
+    throw new PathBoundaryError(`${label} contains an illegal NUL byte; write rejected.`)
   }
   if (isAbsolute(input) || input.startsWith('/') || input.startsWith('\\') || DRIVE_PREFIX_PATTERN.test(input)) {
-    throw new PathBoundaryError(`${label} 不允许使用绝对路径："${input}"。`)
+    throw new PathBoundaryError(`${label} must not be an absolute path: "${input}".`)
   }
 
   /** Path segments split on both POSIX and Windows separators. */
   const segments = input.split(/[\\/]+/)
   for (const segment of segments) {
     if (segment === '..') {
-      throw new PathBoundaryError(`${label} 包含路径穿越片段 ".."："${input}"。`)
+      throw new PathBoundaryError(`${label} contains a path traversal segment "..": "${input}".`)
     }
   }
 }
@@ -54,7 +54,7 @@ export function slugifyTopic(topic: string): string {
   /** Trimmed topic text. */
   const trimmed = topic.trim()
   if (trimmed.length === 0) {
-    throw new EduDomainError('topic 不能为空。', 'EDU_INVALID_IDENTIFIER')
+    throw new EduDomainError('topic must not be empty.', 'EDU_INVALID_IDENTIFIER')
   }
 
   /** ASCII portion normalized to lowercase kebab-case. */
@@ -93,11 +93,11 @@ export function assertValidCourseId(courseId: string): string {
   /** Trimmed course identifier. */
   const trimmed = courseId.trim()
   if (trimmed.includes('/') || trimmed.includes('\\') || trimmed === '.' || trimmed === '..') {
-    throw new PathBoundaryError(`courseId 必须为单级目录名，不允许包含路径分隔符："${courseId}"。`)
+    throw new PathBoundaryError(`courseId must be a single directory name without path separators: "${courseId}".`)
   }
   if (!/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(trimmed)) {
     throw new EduDomainError(
-      `无效的 courseId "${courseId}"：仅允许字母、数字、点、下划线和连字符，且长度不超过 64。`,
+      `Invalid courseId "${courseId}": only letters, digits, dots, underscores, and hyphens are allowed (max length 64).`,
       'EDU_INVALID_IDENTIFIER',
     )
   }
@@ -115,7 +115,7 @@ export function assertValidModuleId(moduleId: string): string {
   const trimmed = typeof moduleId === 'string' ? moduleId.trim() : ''
   if (!SAFE_MODULE_ID_PATTERN.test(trimmed) || trimmed === '.' || trimmed === '..') {
     throw new EduDomainError(
-      `无效的 moduleId "${String(moduleId)}"：必须以字母或数字开头，仅包含字母、数字、._-，长度 1-64。`,
+      `Invalid moduleId "${String(moduleId)}": must start with a letter or digit and contain only letters, digits, ".", "_", or "-" (length 1-64).`,
       'EDU_INVALID_IDENTIFIER',
     )
   }
@@ -132,7 +132,7 @@ export function assertValidModuleId(moduleId: string): string {
  */
 export function resolveNotesRootDir(workspaceRoot: string, notesDir: string): string {
   if (!isAbsolute(workspaceRoot) || workspaceRoot.includes('\0')) {
-    throw new PathBoundaryError(`无效的 workspaceRoot："${workspaceRoot}"。`)
+    throw new PathBoundaryError(`Invalid workspaceRoot: "${workspaceRoot}".`)
   }
   assertSafeRelativePath(notesDir, 'notesDir')
 
@@ -144,7 +144,7 @@ export function resolveNotesRootDir(workspaceRoot: string, notesDir: string): st
   const rel = relative(canonicalRoot, targetDir)
 
   if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) {
-    throw new PathBoundaryError(`notesDir "${notesDir}" 超出了工作区边界。`)
+    throw new PathBoundaryError(`notesDir "${notesDir}" escapes the workspace boundary.`)
   }
   return targetDir
 }
@@ -178,7 +178,7 @@ export function resolveCourseFilePath(
   const safeCourseId = assertValidCourseId(courseId)
   assertSafeRelativePath(fileName, 'fileName')
   if (fileName.includes('/') || fileName.includes('\\')) {
-    throw new PathBoundaryError(`文件名不允许包含路径分隔符："${fileName}"。`)
+    throw new PathBoundaryError(`Filename must not contain path separators: "${fileName}".`)
   }
 
   /** Absolute confined notes root. */
@@ -191,7 +191,7 @@ export function resolveCourseFilePath(
   /** Boundary check ensuring `absolutePath` sits strictly under `notesRootDir`. */
   const relFromNotes = relative(notesRootDir, absolutePath)
   if (relFromNotes === '' || relFromNotes.startsWith('..') || isAbsolute(relFromNotes)) {
-    throw new PathBoundaryError(`目标路径 "${absolutePath}" 超出了允许的笔记根目录 "${notesRootDir}"。`)
+    throw new PathBoundaryError(`Target path "${absolutePath}" escapes the allowed notes root directory "${notesRootDir}".`)
   }
 
   /** Workspace-relative path normalized to forward slashes. */
@@ -203,6 +203,43 @@ export function resolveCourseFilePath(
     absolutePath,
     workspaceRelativePath,
   }
+}
+
+/**
+ * Resolve an arbitrary workspace-relative file path and verify it stays strictly
+ * inside `workspaceRoot`. Prevents path traversal, NUL bytes, and absolute escape.
+ * @param workspaceRoot - Absolute workspace root directory.
+ * @param relativePath - Workspace-relative file path (POSIX or platform separators).
+ * @returns Confined absolute path and normalized POSIX relative path.
+ * @throws {PathBoundaryError} When the path escapes `workspaceRoot` or is invalid.
+ */
+export function resolveWorkspaceFilePath(
+  workspaceRoot: string,
+  relativePath: string,
+): {
+  /** Absolute normalized file path inside `workspaceRoot`. */
+  readonly absolutePath: string
+  /** Workspace-relative POSIX path. */
+  readonly workspaceRelativePath: string
+} {
+  if (!isAbsolute(workspaceRoot) || workspaceRoot.includes('\0')) {
+    throw new PathBoundaryError(`Invalid workspaceRoot: "${workspaceRoot}".`)
+  }
+  assertSafeRelativePath(relativePath, 'relativePath')
+
+  /** Canonical absolute workspace root path. */
+  const canonicalRoot = resolve(workspaceRoot)
+  /** Candidate resolved target path inside workspace. */
+  const absolutePath = resolve(canonicalRoot, normalize(relativePath))
+  /** Relative offset verifying strict containment inside `canonicalRoot`. */
+  const rel = relative(canonicalRoot, absolutePath)
+  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) {
+    throw new PathBoundaryError(`Target path "${relativePath}" escapes the workspace boundary.`)
+  }
+
+  /** Workspace-relative POSIX path string. */
+  const workspaceRelativePath = rel.split(sep).join('/')
+  return { absolutePath, workspaceRelativePath }
 }
 
 /**

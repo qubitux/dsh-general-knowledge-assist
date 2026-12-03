@@ -13,6 +13,8 @@ import type {} from '@deepseek-ai/dsh-user-questions'
 import { resolveConfig, type LearningCoachConfig, type ResolvedLearningCoachConfig } from './config.ts'
 import { readEduModeState } from './session-state.ts'
 import { registerLearningCoachSkill } from './skill-loader.ts'
+import { ExcalidrawServiceManager } from './services/excalidraw-manager.ts'
+import { registerWorkspaceApi } from './services/workspace-api.ts'
 import { ensureWritableNotesRoot } from './storage.ts'
 import { registerEduTools } from './tools/index.ts'
 
@@ -57,9 +59,54 @@ export function apply(ctx: Context, rawConfig: LearningCoachConfig = {}): void {
       })
     }
   })
+
+  // 4. Manage the local Excalidraw server, bundled Excalidraw MCP registration, and workspace HTTP APIs.
+  const excalidrawManager = new ExcalidrawServiceManager(ctx, config)
+  ctx.effect(() => () => {
+    void excalidrawManager.dispose()
+  })
+
+  ctx.inject(['webServer' as never], (webScope) => {
+    // Mount workspace-confined note and Excalidraw routes onto DSH WebServer.
+    const disposeRoutes = registerWorkspaceApi(webScope, config, excalidrawManager)
+    if (config.excalidrawAutoStart) {
+      void excalidrawManager.ensureStarted().catch(() => {
+        // Non-fatal on boot: UI displays status and offers one-click start/retry.
+      })
+    }
+    webScope.effect(() => () => {
+      disposeRoutes?.()
+    })
+  })
+
+  ctx.inject(['mcpManager' as never], (mcpScope) => {
+    // Re-sync MCP registration whenever DSH mounts `mcpManager` after Excalidraw startup.
+    excalidrawManager.syncMcpRegistration()
+    if (config.excalidrawAutoStart && excalidrawManager.getStatus().state === 'stopped') {
+      void excalidrawManager.ensureStarted().catch(() => {
+        // Non-fatal: startup can also be triggered from the Excalidraw view.
+      })
+    }
+    mcpScope.effect(() => () => {
+      // MCP server disposer is tracked inside excalidrawManager.
+    })
+  })
 }
 
 export { resolveConfig, type LearningCoachConfig, type ResolvedLearningCoachConfig } from './config.ts'
+export {
+  ExcalidrawServiceManager,
+  resolveBundledExcalidrawPaths,
+  type ExcalidrawRuntimeStatus,
+  type ResolvedExcalidrawPackagePaths,
+  type WorkspaceDiagramRecord,
+} from './services/excalidraw-manager.ts'
+export {
+  LEARNING_COACH_API_PREFIX,
+  listWorkspaceMarkdownFiles,
+  registerWorkspaceApi,
+  type WorkspaceMarkdownRecord,
+} from './services/workspace-api.ts'
 export { validateAndSortSyllabusDag } from './dag.ts'
 export {
   DagCycleError,
@@ -75,6 +122,7 @@ export {
   buildPureNotePathPreview,
   resolveCourseFilePath,
   resolveNotesRootDir,
+  resolveWorkspaceFilePath,
   slugifyTopic,
 } from './path-guard.ts'
 export {
