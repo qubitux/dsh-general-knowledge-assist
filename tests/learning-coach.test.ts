@@ -639,10 +639,10 @@ describe('dsh-plugin-learning-coach', () => {
     expect(existsSync(join(fixture.workspaceDir, 'edu-notes/valid-course/notes.md'))).toBe(false)
   })
 
-  it('registers lightweight client toolview cards for edu_teach and edu_quiz', () => {
-    const registeredKeys: string[] = []
-    const registerSpy = vi.fn((opts: { name: string; key: string }) => {
-      registeredKeys.push(opts.key)
+  it('registers sidebar panellist, main studio page, and session shell slots', () => {
+    const registrations: Array<{ options: Record<string, unknown>; component: unknown }> = []
+    const registerSpy = vi.fn((options: Record<string, unknown>, component: unknown) => {
+      registrations.push({ options, component })
       return () => {}
     })
     const injectSpy = vi.fn((_slotName: string, setup: () => void) => {
@@ -659,7 +659,26 @@ describe('dsh-plugin-learning-coach', () => {
 
     clientPlugin.apply(mockClientCtx)
 
-    expect(injectSpy).toHaveBeenCalledWith('tool.call.toolview', expect.any(Function))
-    expect(registeredKeys).toEqual(['edu_teach', 'edu_quiz'])
+    expect(injectSpy).toHaveBeenCalledWith('sidebar.panellist', expect.any(Function))
+    expect(injectSpy).toHaveBeenCalledWith('main', expect.any(Function))
+    expect(registrations).toHaveLength(3)
+    expect(registrations[0]?.options).toEqual({
+      name: 'sidebar.panellist',
+      id: 'learning-coach',
+      order: 50,
+      label: '知识学习助手',
+    })
+    expect(registrations[1]?.options).toEqual({
+      name: 'main',
+      key: 'learning-coach',
+      children: {
+        'learning-coach.session-shell': { kind: 'single', scope: 'session-maybe' },
+      },
+    })
+    expect(registrations[1]?.component).toBe(clientPlugin.LearningCoachWorkspace)
+    expect(registrations[2]?.options).toEqual({
+      name: 'learning-coach.session-shell',
+    })
+    expect(registrations[2]?.component).toBe(clientPlugin.LearningCoachSessionShell)
   })
 })
